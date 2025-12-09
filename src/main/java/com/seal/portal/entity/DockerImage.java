@@ -2,12 +2,14 @@ package com.seal.portal.entity;
 
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 public class DockerImage {
 
     private String imageName;
     private String containerName;
-    private int hostPort;
-    private int containerPort;
+    private List<Integer> hostPort;
+    private List<Integer> containerPort;
 
 }

@@ -1,11 +1,13 @@
 package com.seal.portal.service.impl;
 
+import com.github.dockerjava.api.model.Container;
+import com.github.dockerjava.api.model.ExposedPort;
 import com.seal.portal.docker.service.DockerService;
 import com.seal.portal.dto.DockerContainers;
 import com.seal.portal.entity.DockerImage;
 import com.seal.portal.dto.DockerImages;
+import com.seal.portal.entity.DockerImageDto;
 import com.seal.portal.entity.DockerStatus;
-import com.seal.portal.entity.ImageConfig;
 import com.seal.portal.service.PortalService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class PortalServiceImpl implements PortalService {
@@ -35,12 +38,22 @@ public class PortalServiceImpl implements PortalService {
 
         List<String> result = new ArrayList<>();
 
-        for (DockerImage image : dockerImages.getDockerImages()) {
+        for (DockerImageDto image : dockerImages.getDockerImages()) {
             String imageName = image.getImageName();
             String containerName = image.getContainerName();
-            int hostPort = image.getHostPort();
-            int containerPort = image.getContainerPort();
-            result.add(dockerService.startContainer(imageName, containerName, hostPort, containerPort));
+
+            List<Integer> containerPorts = dockerService.getExposedPortsByImageName(imageName);
+
+            List<Integer> hostPorts = new ArrayList<>(containerPorts);
+
+            if (containerPorts.isEmpty()) {
+                result.add("Warning: Image " + imageName + " has no exposed ports. Container " + containerName + " will start without port binding.");
+            } else {
+                result.add("Info: Mapping ports (Host:Container) " + hostPorts + ":" + containerPorts);
+            }
+
+            String startResult = dockerService.startContainer(imageName, containerName, hostPorts, containerPorts);
+            result.add(startResult);
         }
 
         return new ResponseEntity<>(result, HttpStatus.OK);
@@ -68,9 +81,9 @@ public class PortalServiceImpl implements PortalService {
         return new ResponseEntity<>(result, HttpStatus.OK);
     }
 
-    public ResponseEntity<List<Object>> getImages() {
-        List<Object> result = dockerService.getContainers();
-        return new ResponseEntity<>(result, HttpStatus.OK);
+    public ResponseEntity<List<Container>> getImages() {
+        List<Container> latestContainers = dockerService.getContainers();
+        return new ResponseEntity<>(latestContainers, HttpStatus.OK);
     }
 
     public String getImageById(String imageId) {

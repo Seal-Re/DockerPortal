@@ -3,6 +3,8 @@ package com.seal.portal.docker.service;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerResponse;
+import com.github.dockerjava.api.command.InspectImageResponse;
+import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Container;
@@ -10,9 +12,9 @@ import com.github.dockerjava.api.model.ExposedPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Optional;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Docker服务类，封装了与Docker守护进程交互的业务逻辑。
@@ -33,28 +35,74 @@ public class DockerService {
      *
      * @param imageName     镜像名称
      * @param containerName 容器名称
-     * @param hostPort      对外端口
-     * @param containerPort 容器内部端口
+     * @param hostPorts      对外端口
+     * @param containerPorts 容器内部端口
      * @return 容器的ID和状态信息
      */
-    public String startContainer(String imageName, String containerName, int hostPort, int containerPort) {
-        // 创建ExposedPort对象，声明容器内部暴露的端口
-        ExposedPort exposedPort = ExposedPort.tcp(containerPort);
+    public String startContainer(String imageName, String containerName, List<Integer> hostPorts, List<Integer> containerPorts) {
 
-        // 创建Ports.Binding对象，将宿主机端口绑定到容器端口
-        Ports.Binding binding = Ports.Binding.bindPort(hostPort);
+        try {
+            Optional<Container> existingContainer = dockerClient.listContainersCmd()
+                    .withShowAll(true)
+                    .exec()
+                    .stream()
+                    .filter(c -> Stream.of(c.getNames()).anyMatch(name -> name.equals("/" + containerName)))
+                    .findFirst();
 
-        // 创建Ports对象，并将绑定关系添加进去
+            if (existingContainer.isPresent()) {
+                String containerId = existingContainer.get().getId();
+
+                System.out.println("Found existing container named: " + containerName + " (" + containerId + "). Attempting to remove it.");
+
+                try {
+                    dockerClient.stopContainerCmd(containerId).exec();
+                    System.out.println("Container " + containerName + " stopped successfully.");
+                } catch (NotFoundException e) {
+                } catch (Exception e) {
+                    System.err.println("Warning: Failed to stop container " + containerName + ": " + e.getMessage());
+                }
+
+                dockerClient.removeContainerCmd(containerId)
+                        .withForce(true) // 强制删除，包括删除匿名卷
+                        .exec();
+                System.out.println("Container " + containerName + " removed successfully.");
+            }
+        } catch (Exception e) {
+            System.err.println("Error during pre-launch cleanup for " + containerName + ": " + e.getMessage());
+        }
+
+
+        // 基本校验
+        if (hostPorts == null || containerPorts == null || hostPorts.size() != containerPorts.size()) {
+            throw new IllegalArgumentException("Host and container port lists must be non-null and have the same size.");
+        }
+
         Ports portBindings = new Ports();
-        portBindings.bind(exposedPort, binding);
+        List<ExposedPort> exposedPorts = new ArrayList<>();
 
-        // 使用withPortBindings方法来设置主机配置，包括端口绑定
+        // 遍历列表，设置所有端口映射
+        for (int i = 0; i < hostPorts.size(); i++) {
+            int hostPort = hostPorts.get(i);
+            int containerPort = containerPorts.get(i);
+
+            // 创建ExposedPort对象，声明容器内部暴露的端口
+            ExposedPort exposedPort = ExposedPort.tcp(containerPort);
+            exposedPorts.add(exposedPort); // 收集所有暴露端口
+
+            // 创建Ports.Binding对象，将宿主机端口绑定到容器端口
+            Ports.Binding binding = Ports.Binding.bindPort(hostPort);
+
+            // 将绑定关系添加进去
+            portBindings.bind(exposedPort, binding);
+        }
+
+        // 使用withPortBindings方法来设置主机配置
         HostConfig hostConfig = HostConfig.newHostConfig().withPortBindings(portBindings);
 
-        // 创建容器命令，指定镜像、名称、暴露端口和主机配置
+        // 创建容器命令，指定镜像、名称、所有暴露端口和主机配置
         CreateContainerCmd createContainerCmd = dockerClient.createContainerCmd(imageName)
-                .withName(containerName)
-                .withExposedPorts(exposedPort)
+                .withName(containerName) // 沿用传入的名称，现在保证了唯一性
+                .withExposedPorts(exposedPorts)
                 .withHostConfig(hostConfig);
 
         // 执行创建命令
@@ -63,7 +111,7 @@ public class DockerService {
         // 启动容器
         dockerClient.startContainerCmd(container.getId()).exec();
 
-        return "Container " + containerName + " started with ID: " + container.getId();
+        return "Container " + containerName + " started with ID: " + container.getId() + " and port mappings: " + hostPorts + " -> " + containerPorts;
     }
 
     /**
@@ -109,18 +157,40 @@ public class DockerService {
         return container.map(Container::getImage);
     }
 
-    public List<Object> getContainers() {
-        // 列出所有容器（包括已停止的）
-        List<Container> containers = dockerClient.listContainersCmd()
+    public List<Container> getContainers() {
+
+        List<Container> allContainers = dockerClient.listContainersCmd()
                 .withShowAll(true)
                 .exec();
 
-        List<Object> result = new ArrayList<>();
+        List<Container> sortedContainers = allContainers.stream()
+                .sorted(Comparator.comparing(Container::getCreated).reversed())
+                .collect(Collectors.toList());
 
-        for (Container container : containers) {
-            result.add(container);
+
+        return sortedContainers;
+    }
+
+    public List<Integer> getExposedPortsByImageName(String imageName) {
+        try {
+            InspectImageResponse imageResponse = dockerClient.inspectImageCmd(imageName).exec();
+
+            ExposedPort[] exposedPortsArray = imageResponse.getConfig().getExposedPorts();
+
+            if (exposedPortsArray == null || exposedPortsArray.length == 0) {
+                return new ArrayList<>();
+            }
+
+            return Arrays.stream(exposedPortsArray)
+                    .map(ExposedPort::getPort)
+                    .collect(Collectors.toList());
+
+        } catch (NotFoundException e) {
+            System.err.println("Error: Image not found: " + imageName);
+            return new ArrayList<>();
+        } catch (Exception e) {
+            System.err.println("Error inspecting image " + imageName + ": " + e.getMessage());
+            return new ArrayList<>();
         }
-
-        return result;
     }
 }

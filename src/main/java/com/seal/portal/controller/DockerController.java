@@ -1,6 +1,6 @@
 package com.seal.portal.controller;
 
-import com.seal.portal.docker.service.DockerService;
+import com.github.dockerjava.api.model.Container;
 import com.seal.portal.dto.DockerContainers;
 import com.seal.portal.dto.DockerImages;
 import com.seal.portal.entity.ImageConfig;
@@ -47,7 +47,7 @@ public class DockerController {
      * @return 返回Container的列表
      */
     @GetMapping("/images")
-    public ResponseEntity<List<Object>> getImages() {
+    public ResponseEntity<List<Container>> getImages() {
         return portalService.getImages();
     }
 
