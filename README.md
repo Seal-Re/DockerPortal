@@ -1,8 +1,8 @@
-# DockerPortalServer · Spring Boot Docker Management Backend
+# DockerPortal · Spring Boot + Vue 3 Docker Management Full-Stack
 
-> **A Spring Boot REST backend that manages Docker containers and persists image configurations via the docker-java SDK — no Docker CLI subprocess.**
+> **Full-stack Docker management portal — Spring Boot backend (docker-java SDK, no CLI subprocess) + Vue 3 frontend in `frontend/`. MyBatis-Plus persists reusable image configs.**
 >
-> 基于 Spring Boot + docker-java SDK 的 Docker 容器管理后端，提供容器生命周期管理、镜像配置持久化 REST API，无需执行 Docker CLI 子进程。
+> Docker 容器管理全栈门户：Spring Boot 后端（docker-java SDK，无 CLI 子进程）+ Vue 3 前端 (`frontend/`)，MyBatis-Plus 持久化镜像启动配置。
 
 [English](#english) · [中文](#中文)
 
@@ -20,10 +20,10 @@
 
 ```mermaid
 flowchart LR
-    Frontend["DockerPortal-frontend\n(Vue 3)"] -->|REST| DockerController
+    Frontend["frontend/\n(Vue 3)"] -->|REST| DockerController
     Frontend -->|REST| ImageConfigController
 
-    subgraph DockerPortalServer["DockerPortalServer (Spring Boot)"]
+    subgraph DockerPortalServer["Spring Boot Backend"]
         DockerController --> DockerService
         ImageConfigController --> ImageConfigMapper
         DockerService --> DockerClient["DockerClient\n(docker-java SDK)"]
@@ -36,9 +36,13 @@ flowchart LR
 ## Quickstart
 
 ```bash
+# Backend
 # 1. Start MySQL, create DB
 # 2. Fill application.properties (DB url/user/pass, docker.host)
 mvn spring-boot:run
+
+# Frontend (Vue 3 + Vite)
+cd frontend && npm install && npm run dev
 ```
 
 ### Key config (`src/main/resources/application.properties`)
