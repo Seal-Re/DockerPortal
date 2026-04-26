@@ -1,66 +1,115 @@
-# 🚀 DockerPortalServer：您的专属云原生指挥中心！
+# DockerPortalServer · Spring Boot Docker Management Backend
 
-## 🌟 项目简介
+> **A Spring Boot REST backend that manages Docker containers and persists image configurations via the docker-java SDK — no Docker CLI subprocess.**
+>
+> 基于 Spring Boot + docker-java SDK 的 Docker 容器管理后端，提供容器生命周期管理、镜像配置持久化 REST API，无需执行 Docker CLI 子进程。
 
-厌倦了命令行里冰冷的 `docker run`？`DockerPortalServer` 就是您的救星！
+[English](#english) · [中文](#中文)
 
-这是一个**基于 Spring Boot 2.x 打造的现代化、高可用 Docker 容器管理门户后端服务**。我们不再满足于传统的容器管理方式，而是提供了一套强大且易用的 RESTful API，让您的前端应用（或任何客户端）能够像操作数据库一样轻松自如地管理您的 Docker 舰队！
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-2.x-6DB33F?logo=springboot)
+![docker-java](https://img.shields.io/badge/docker--java_SDK-3.x-2496ED?logo=docker)
+![MyBatis Plus](https://img.shields.io/badge/MyBatis_Plus-3.x-FF0000)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql)
+![License](https://img.shields.io/badge/License-MIT-blue)
 
-从批量启动镜像到实时监控容器状态，再到持久化存储您的宝贵镜像配置，`DockerPortalServer` 将您的容器基础设施提升到了一个全新的高度。
+---
 
-## ✨ 核心亮点功能
+<a id="english"></a>
 
-### 1. ⚡️ 一键式容器生命周期管理
+## Architecture
 
-通过精心设计的 `DockerService`，您只需一个 HTTP 请求，即可实现：
+```mermaid
+flowchart LR
+    Frontend["DockerPortal-frontend\n(Vue 3)"] -->|REST| DockerController
+    Frontend -->|REST| ImageConfigController
 
-* **🚀 批量启动与创建：** 轻松根据镜像名、容器名和端口映射，批量创建并启动容器。告别繁琐的 Shell 脚本！
-* **🚦 实时状态查询：** 瞬间获取任何指定容器的运行状态（Running, Exited, Paused...），让您对您的应用健康度了如指掌。
-* **📋 容器舰队概览：** 获取所有容器（包括已停止的）的详尽列表，像管理文件一样管理您的容器资产。
+    subgraph DockerPortalServer["DockerPortalServer (Spring Boot)"]
+        DockerController --> DockerService
+        ImageConfigController --> ImageConfigMapper
+        DockerService --> DockerClient["DockerClient\n(docker-java SDK)"]
+        ImageConfigMapper --> MySQL["MySQL\n(image configs)"]
+    end
 
-### 2. 🛡️ 智能镜像配置持久化
+    DockerClient --> DaemonSocket["Docker Daemon\nunix:///var/run/docker.sock"]
+```
 
-我们结合了强大的 **MyBatis-Plus** 框架，实现了镜像配置信息的数据库存储：
+## Quickstart
 
-* **💾 镜像配置中心：** 将镜像的元数据（如版本、URL、特殊配置）永久存储在 MySQL 数据库中。
-* **🔗 容器-配置关联：** 通过容器 ID 快速反查其对应的镜像配置，为容器提供强大的配置溯源能力。
+```bash
+# 1. Start MySQL, create DB
+# 2. Fill application.properties (DB url/user/pass, docker.host)
+mvn spring-boot:run
+```
 
-### 3. 🌐 高效的 RESTful API 设计
+### Key config (`src/main/resources/application.properties`)
 
-项目中的 `Controller` 层提供了清晰、高效的接口，完美对接前端可视化需求：
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/portal
+docker.host=unix:///var/run/docker.sock   # or tcp://host:2375
+```
 
-### 4. ✨ 服务器实时监控
+## API Overview
 
-可以适配集成普罗米修斯和grafana
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/docker/containers` | List all containers |
+| `POST` | `/docker/start` | Start container by image config |
+| `GET` | `/docker/status/{name}` | Get container status |
+| `GET`/`POST`/`DELETE` | `/image-config/**` | CRUD persisted image configs |
 
-| 方法 | 路径 | 描述 |
-| :--- | :--- | :--- |
-| `POST` | `/docker/start` | 批量启动您的容器舰队！ |
-| `GET` | `/docker/status` | 查询指定容器的运行健康状态。 |
-| `GET` | `/docker/images` | 获取完整的容器列表（您的云原生资产清单）。 |
-| `POST` | `/image/add` | 将新的镜像配置添加到配置中心。 |
+## Technical Highlights
 
-## 🛠️ 技术栈概览
+<details>
+<summary><b>docker-java SDK — no CLI subprocess</b></summary>
 
-`DockerPortalServer` 基于 Java 生态中最先进、最可靠的技术构建：
+- **S**: Shell-based `Runtime.exec("docker ...")` is fragile: escaping issues, no structured error codes, stdout parsing breaks on Docker version changes.
+- **A**: `DockerService` uses the `docker-java` SDK (`DockerClientBuilder`) to call the Docker daemon directly over Unix socket or TCP. Container operations return typed Java objects (`DockerContainers`, `DockerImages`).
+- **R**: Structured error handling, no shell injection risk, Docker API version negotiated at connection time.
+</details>
 
-| 分层/模块 | 核心技术 | 描述 |
-| :--- | :--- | :--- |
-| **后端核心** | `Spring Boot 2.x` | 快速开发、企业级稳定性的基石。 |
-| **容器交互** | `Docker-Java` | Java 与 Docker Daemon 交互的官方利器，性能卓越。 |
-| **数据持久化** | `MyBatis-Plus` | 极速 CRUD 开发体验，简化数据库操作。 |
-| **数据库** | `MySQL` | 稳定可靠的数据存储方案。 |
-| **辅助工具** | `Lombok` | 告别繁琐的 Getter/Setter，代码更简洁优雅。 |
+<details>
+<summary><b>Persisted image configs with MyBatis-Plus</b></summary>
 
-## ⚙️ 快速部署与配置
+- **S**: Users needed to save reusable container launch configs (image name, port mapping, env vars) without re-entering them each session.
+- **A**: `ImageConfig` entity + `ImageConfigMapper` (MyBatis-Plus) stores named container templates in MySQL. `ImageConfigController` exposes CRUD endpoints.
+- **R**: One-click container launch from saved config; configs survive server restarts.
+</details>
 
-1.  **环境准备：** 确保您的系统安装了 **Java 8+** 和 **MySQL 数据库**。
-2.  **Docker Daemon：** 确保您的 Docker 守护进程已开启远程访问（例如：`tcp://192.168.1.97:2375`）。
-3.  **配置文件：** 修改 `application.properties`，填入您的 MySQL 连接信息和服务端口（默认为 `8080`）。
-4.  **运行：** 打包并运行您的 Spring Boot 应用：`java -jar DockerPortalServer.jar`
+## Repo Layout
 
-现在，您的 DockerPortalServer 已启动，正在等待您的前端可视化应用的连接！🎉
+```
+src/main/java/com/seal/portal/
+├── controller/
+│   ├── DockerController.java      container lifecycle REST
+│   └── ImageConfigController.java image config CRUD
+├── docker/
+│   ├── config/DockerConfig.java   DockerClient bean
+│   └── service/DockerService.java container operations
+├── entity/
+│   ├── ImageConfig.java           persisted config entity
+│   └── DockerStatus.java          status DTO
+└── mapper/ImageConfigMapper.java  MyBatis-Plus mapper
+```
 
-## 🤝 贡献与社区
+## Roadmap
 
-欢迎所有对容器管理充满热情的开发者！如果您发现任何 Bug 或有任何改进建议，请随时提交 Issue 或 Pull Request。
+- [x] Container list, start, status query
+- [x] Image config CRUD (MySQL persistence)
+- [x] docker-java SDK integration
+- [ ] Container stop/remove/restart endpoints
+- [ ] Real-time log streaming (SSE or WebSocket)
+- [ ] Multi-host Docker endpoint management
+
+---
+
+<a id="中文"></a>
+
+## 中文速读
+
+- **是什么**：Docker 容器管理后端，Spring Boot + docker-java SDK，不调用 CLI 子进程，直接通过 Unix Socket 操作 Docker Daemon。
+- **亮点**：docker-java SDK 类型化 API 替代 shell exec，避免注入风险；MyBatis-Plus 持久化镜像启动配置，一键复用。
+- **运行**：配置 `application.properties`（数据库 + docker.host）→ `mvn spring-boot:run`。
+
+## License
+
+MIT © [Seal-Re](https://github.com/Seal-Re)
