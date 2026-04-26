@@ -1,0 +1,3 @@
+//export const Monitor_url = "http://116.62.13.99:3000/d/rYdddlPWk/node-exporter-full?orgId=1&from=now-24h&to=now&timezone=browser&var-DS_PROMETHEUS=eewxvt1fgsn40d&var-job=node_exporter&var-nodename=iZbp1hlxjo1azl5fgbyf1cZ&var-node=172.17.9.25:9100&var-diskdevices=%5Ba-z%5D%2B%7Cnvme%5B0-9%5D%2Bn%5B0-9%5D%2B%7Cmmcblk%5B0-9%5D%2B&refresh=1m"
+
+export const Monitor_url = "http://192.168.1.97:3000/d/e4f61843-47ab-4414-9a7c-74634b7b256b/node-exporter-full-with-node-name?orgId=1&from=now-24h&to=now&timezone=browser&var-job=node_exporter&var-name=localhost.localdomain&var-node=192.168.1.97&var-port=9100"
